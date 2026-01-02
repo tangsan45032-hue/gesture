@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hand Controlled 3D Universe</title>
+<style>
+html,body{margin:0;background:black;overflow:hidden}
+canvas{position:fixed;top:0;left:0}
+#msg{position:fixed;bottom:10px;width:100%;text-align:center;color:#0ff;font-family:sans-serif}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+</head>
+<body>
+
+<video id="video" autoplay playsinline style="display:none"></video>
+<canvas id="c"></canvas>
+<div id="msg">Open hand = Flow | Fist = Freeze | Pinch = Boom 💥</div>
+
+<script>
+const c=document.getElementById("c"),ctx=c.getContext("2d");
+function rs(){c.width=innerWidth;c.height=innerHeight}rs();onresize=rs;
+
+let target={x:0,y:0,z:0},freeze=false;
+let parts=[];
+for(let i=0;i<1300;i++) parts.push({x:(Math.random()-.5)*2000,y:(Math.random()-.5)*2000,z:Math.random()*2000,vx:0,vy:0,vz:0});
+
+const hands=new Hands({locateFile:f=>`https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`});
+hands.setOptions({maxNumHands:1,minDetectionConfidence:.7,minTrackingConfidence:.7});
+hands.onResults(r=>{
+ if(!r.multiHandLandmarks) return;
+ const h=r.multiHandLandmarks[0];
+
+ const idx=h[8], th=h[4], mid=h[12];
+ target.x=(idx.x-.5)*2000;
+ target.y=(idx.y-.5)*2000;
+ target.z=1000;
+
+ let pinch=Math.hypot(idx.x-th.x,idx.y-th.y)<.05;
+ let fist=Math.hypot(mid.x-th.x,mid.y-th.y)<.05;
+
+ if(pinch) explode();
+ freeze=fist;
+});
+new Camera(video,{onFrame:async()=>await hands.send({image:video})}).start();
+
+function explode(){
+ parts.forEach(p=>{
+  p.vx+=(Math.random()-.5)*40;
+  p.vy+=(Math.random()-.5)*40;
+  p.vz+=(Math.random()-.5)*40;
+ });
+}
+
+function proj(p){
+ let s=600/(600+p.z);
+ return {x:p.x*s+c.width/2,y:p.y*s+c.height/2,r:2*s}
+}
+
+function anim(){
+ if(!freeze){
+  parts.forEach(p=>{
+   p.vx+=(target.x-p.x)*.0004;
+   p.vy+=(target.y-p.y)*.0004;
+   p.vz+=(target.z-p.z)*.0004;
+   p.x+=p.vx; p.y+=p.vy; p.z+=p.vz;
+  });
+ }
+ ctx.fillStyle="rgba(0,0,0,.25)";
+ ctx.fillRect(0,0,c.width,c.height);
+ parts.forEach(p=>{
+  const o=proj(p);
+  ctx.fillStyle="white";
+  ctx.beginPath();
+  ctx.arc(o.x,o.y,o.r,0,6.28);
+  ctx.fill();
+ });
+ requestAnimationFrame(anim);
+}
+anim();
+</script>
+</body>
+</html>
